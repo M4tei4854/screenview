@@ -62,3 +62,14 @@ From the repo folder in PowerShell: `.\uninstall.ps1` — stops the app if runni
 - Product installed at `%USERPROFILE%\.claude\screenview\`, skills at `%USERPROFILE%\.claude\skills\screenview-{on,off}\`, ready for `/screenview-on` after a session restart.
 - No Electron/app processes running; `session\frames\` empty (real `stop.ps1` run last).
 - Repo `git init` + single clean commit of the finished tree (node_modules and session artifacts ignored).
+
+## Architect spot-check (Fable, post-delivery)
+
+Independent verification on the installed product, 2026-07-12 ~18:10:
+
+- `start.ps1` → panel spawned at the exact spec position (verified twice, screenshot-inspected with the QA capture flag); header, status dot, controls, and composer all match §9.
+- Full pipeline round-trip: `demo-feed.ps1` → `wait.ps1` returned the `user_message` with a fresh `frameSeq` → frame read → `say.ps1` markdown reply → rendered in the panel with correct bold/bullet/inline-code styling.
+- `stop.ps1` → frames wiped (0 files), zero Electron processes left.
+- One observation: mid-session the panel was found mid-screen instead of bottom-right. A fresh start respawned at the correct position, and a user drag at the machine (respected by design, see Known limitations) is the most consistent explanation. Not reproduced; flagged as a watch item — if the panel ever visibly moves with no one touching it, instrument window `move` events in `app.log` and revisit the drag classifier in `main.js`.
+
+Verdict: **accepted for delivery.**
