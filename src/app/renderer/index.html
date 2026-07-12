@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self';" />
+<title>ScreenView</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="root" class="root">
+
+    <!-- ============================= Full panel ============================= -->
+    <div id="panel-view" class="panel-view">
+      <header id="header" class="header">
+        <span id="status-dot" class="status-dot" title="Status"></span>
+        <span class="title">Claude · ScreenView</span>
+        <span class="spacer"></span>
+
+        <button id="btn-pause" class="icon-btn no-drag" title="Pause" aria-label="Pause">
+          <svg id="icon-pause" width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <rect x="3" y="2" width="3" height="10" rx="1" fill="currentColor"/>
+            <rect x="8" y="2" width="3" height="10" rx="1" fill="currentColor"/>
+          </svg>
+          <svg id="icon-play" width="14" height="14" viewBox="0 0 14 14" fill="none" class="hidden">
+            <path d="M4 2.5L11.5 7L4 11.5V2.5Z" fill="currentColor"/>
+          </svg>
+        </button>
+        <button id="btn-collapse" class="icon-btn no-drag" title="Collapse" aria-label="Collapse">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <rect x="2.5" y="6.25" width="9" height="1.5" rx="0.75" fill="currentColor"/>
+          </svg>
+        </button>
+        <button id="btn-end" class="icon-btn no-drag" title="End session" aria-label="End session">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M3 3L11 11M11 3L3 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </header>
+
+      <div id="paused-banner" class="paused-banner hidden">Paused — Claude can't see your screen</div>
+
+      <div id="message-list" class="message-list">
+        <div id="messages-inner" class="messages-inner"></div>
+        <div id="typing-row" class="msg-row msg-row-claude typing-row hidden">
+          <div class="bubble bubble-claude typing-bubble">
+            <span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>
+          </div>
+        </div>
+      </div>
+
+      <button id="new-chip" class="new-chip hidden" type="button">↓ new</button>
+
+      <div id="composer" class="composer">
+        <div class="composer-row">
+          <textarea id="composer-input" class="composer-input no-drag" placeholder="Message Claude…" rows="1" maxlength="2000"></textarea>
+          <button id="btn-send" class="send-btn no-drag" title="Send" aria-label="Send">
+            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+              <path d="M1.5 7.5L13 2L8.5 13L6.7 8.3L1.5 7.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+            </svg>
+          </button>
+        </div>
+        <div id="char-counter" class="char-counter hidden">0 / 2000</div>
+      </div>
+    </div>
+
+    <!-- ============================== Pill view ============================== -->
+    <button id="pill-view" class="pill-view no-drag hidden" type="button" title="Expand">
+      <span id="pill-dot" class="status-dot"></span>
+      <span class="pill-label">Claude</span>
+      <span id="pill-badge" class="pill-badge hidden">0</span>
+    </button>
+
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

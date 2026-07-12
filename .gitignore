@@ -1,0 +1,13 @@
+# Dependencies (restored by install.ps1 / npm install)
+node_modules/
+
+# Runtime session artifacts (live only under the install root, but guard the repo too)
+session/
+*.log
+
+# npm debris
+npm-debug.log*
+
+# OS noise
+Thumbs.db
+Desktop.ini

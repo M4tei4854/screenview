@@ -1,0 +1,17 @@
+{
+  "name": "screenview-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ScreenView always-on-top sidebar (Electron app, Phase 1 / Component spec A)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "demo": "electron . --demo"
+  },
+  "dependencies": {
+    "marked": "18.0.6"
+  },
+  "devDependencies": {
+    "electron": "43.1.0"
+  }
+}
