@@ -1,4 +1,4 @@
-> **History.** This describes version 1 (July 2026). Version 2 replaced the scripts, the files in `session\` and the way Claude waits. See README.md.
+> **History.** This describes version 1 (July 2026). Version 2 replaced the scripts, the files in `session\` and the way Claude waits. See the [README](../../README.md).
 
 # DELIVERY — ScreenView v1.0 (Worker C, Phase 3)
 
