@@ -1,3 +1,5 @@
+> **History.** This describes version 1 (July 2026). Version 2 replaced the scripts, the files in `session\` and the way Claude waits. See README.md.
+
 # BLUEPRINT — ScreenView ("Claude screen co-pilot sidebar")
 
 **Version:** 1.0 · **Author:** Architecture pass (Claude Fable, project manager) for the project owner · **Date:** 2026-07-11

@@ -4,14 +4,14 @@
  * Preload — the ONLY bridge between the isolated renderer and Node/Electron.
  * contextIsolation:true / nodeIntegration:false in main.js means renderer.js
  * has zero direct Node access; everything it needs is exposed here through
- * `window.screenview`, per §6.1.
+ * `window.screenview`.
  */
 
 const { contextBridge, ipcRenderer } = require('electron');
 const { marked, Renderer } = require('marked');
 
 // ---------------------------------------------------------------------------
-// Markdown rendering (§6.5). HTML is disabled: any raw HTML token in the
+// Markdown rendering. HTML is disabled: any raw HTML token in the
 // source markdown is escaped to plain text instead of being parsed. This is
 // layer 1 of the sanitizer; layer 2 is the DOM allowlist walk in renderer.js.
 // ---------------------------------------------------------------------------
@@ -45,9 +45,11 @@ function renderMarkdown(text) {
 // Typed bridge: window.screenview.on(event, cb) / .send(action, payload)
 // ---------------------------------------------------------------------------
 const ALLOWED_EVENTS = new Set([
-  'sidebar-message',
-  'claude-status',
+  'message',
+  'thinking',
+  'link',
   'paused-state',
+  'suggest-state',
   'collapsed-state',
   'ended',
   'init-state',

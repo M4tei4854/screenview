@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * ScreenView sidebar — renderer.
+ * ScreenView panel, renderer side.
  * No Node access here (contextIsolation:true, nodeIntegration:false); the
  * only bridge to the outside world is window.screenview (see preload.js).
  */
@@ -12,7 +12,10 @@ const pillView = document.getElementById('pill-view');
 const statusDot = document.getElementById('status-dot');
 const pillDot = document.getElementById('pill-dot');
 const pillBadge = document.getElementById('pill-badge');
-const pausedBanner = document.getElementById('paused-banner');
+const banner = document.getElementById('banner');
+const quick = document.getElementById('quick');
+const btnSuggest = document.getElementById('btn-suggest');
+const suggestSlash = document.getElementById('suggest-slash');
 const messageList = document.getElementById('message-list');
 const messagesInner = document.getElementById('messages-inner');
 const typingRow = document.getElementById('typing-row');
@@ -27,7 +30,9 @@ const btnCollapse = document.getElementById('btn-collapse');
 const btnEnd = document.getElementById('btn-end');
 
 // ---- local UI state ----
-let sessionState = 'active'; // 'active' | 'paused' | 'ended'
+let paused = false;
+let ended = false;
+let connected = true;
 let collapsed = false;
 let unreadCount = 0;
 let userScrolledUp = false;
@@ -36,25 +41,25 @@ let scrollbarHideTimer = null;
 
 // ============================= Status visuals =============================
 
-function applyStatusVisual() {
-  statusDot.classList.remove('paused', 'ended');
-  pillDot.classList.remove('paused', 'ended');
-  if (sessionState === 'paused') {
-    statusDot.classList.add('paused');
-    pillDot.classList.add('paused');
-  } else if (sessionState === 'ended') {
-    statusDot.classList.add('ended');
-    pillDot.classList.add('ended');
-  }
-  pausedBanner.classList.toggle('hidden', sessionState !== 'paused');
+function applyStatus() {
+  const state = ended ? 'ended' : !connected ? 'offline' : paused ? 'paused' : '';
+  for (const dot of [statusDot, pillDot]) dot.className = 'status-dot ' + state;
+  banner.textContent = !connected && !ended
+    ? 'Claude is not listening. Type /screenview-on in Claude Code to continue.'
+    : paused ? "Paused. Claude can't see your screen." : '';
+  banner.classList.toggle('hidden', !banner.textContent || ended);
+
+  iconPause.classList.toggle('hidden', paused);
+  iconPlay.classList.toggle('hidden', !paused);
+  btnPause.classList.toggle('active', paused);
+  btnPause.title = paused ? 'Resume' : 'Pause: Claude stops seeing the screen';
 }
 
-function updatePauseButtonIcon() {
-  const isPaused = sessionState === 'paused';
-  iconPause.classList.toggle('hidden', isPaused);
-  iconPlay.classList.toggle('hidden', !isPaused);
-  btnPause.classList.toggle('active', isPaused);
-  btnPause.title = isPaused ? 'Resume' : 'Pause';
+function applySuggestions(on) {
+  btnSuggest.setAttribute('aria-pressed', String(on));
+  suggestSlash.classList.toggle('hidden', on);
+  btnSuggest.title = on ? 'Suggestions on. Click so Claude only answers when asked' : 'Suggestions off. Click to turn them on';
+  btnSuggest.setAttribute('aria-label', btnSuggest.title);
 }
 
 function updatePillBadge() {
@@ -98,7 +103,7 @@ messageList.addEventListener('scroll', () => {
 newChip.addEventListener('click', scrollToBottom);
 
 // ================================ Sanitizer =================================
-// §6.5: allowlist tags by walking the parsed DOM (never regex-sanitize).
+// Allowlist tags by walking the parsed DOM (never regex-sanitize).
 
 const ALLOWED_TAGS = new Set(['P', 'STRONG', 'EM', 'CODE', 'PRE', 'UL', 'OL', 'LI', 'A', 'BR', 'BLOCKQUOTE']);
 const HEADING_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
@@ -145,7 +150,7 @@ function sanitizeContainer(containerNode) {
     if (tag === 'A') {
       const href = child.getAttribute('href') || '';
       if (!/^https:\/\//i.test(href)) {
-        child.removeAttribute('href'); // dead link — inert, per §6.7-7
+        child.removeAttribute('href'); // dead link — inert
       } else {
         child.setAttribute('target', '_blank');
         child.setAttribute('rel', 'noopener noreferrer');
@@ -165,7 +170,7 @@ function renderMarkdownToFragment(text) {
 }
 
 // Route sanitized <a href="https://..."> clicks through the main process
-// instead of native in-window navigation (§6.5).
+// instead of native in-window navigation.
 messagesInner.addEventListener('click', (e) => {
   const a = e.target.closest ? e.target.closest('a[href]') : null;
   if (!a) return;
@@ -244,7 +249,7 @@ function renderSuggestionMessage(msg) {
     bubble.className = 'bubble bubble-suggestion';
     const glyph = document.createElement('span');
     glyph.className = 'suggestion-glyph';
-    glyph.textContent = String.fromCodePoint(0x1f4a1); // dedicated card glyph, per §6.4/§9
+    glyph.textContent = String.fromCodePoint(0x1f4a1); // dedicated card glyph
     const textWrap = document.createElement('div');
     textWrap.className = 'suggestion-text';
     textWrap.appendChild(renderMarkdownToFragment(msg.text));
@@ -267,7 +272,7 @@ function renderUserMessage(text, ts) {
   appendRow('user', () => {
     const bubble = document.createElement('div');
     bubble.className = 'bubble bubble-user';
-    bubble.textContent = text; // plain text — never innerHTML (§6.5)
+    bubble.textContent = text; // plain text — never innerHTML
     return bubble;
   }, ts, 'user');
 }
@@ -312,15 +317,19 @@ function updateCharCounter() {
 }
 
 function updateSendEnabled() {
-  btnSend.disabled = sessionState === 'ended' || composerInput.value.trim().length === 0;
+  btnSend.disabled = ended || composerInput.value.trim().length === 0;
+}
+
+function ask(text) {
+  if (ended) return;
+  renderUserMessage(text, Date.now());
+  window.screenview.send('user_message', { text });
 }
 
 function trySend() {
-  if (sessionState === 'ended') return;
   const text = composerInput.value.trim();
   if (!text) return;
-  renderUserMessage(text, new Date().toISOString());
-  window.screenview.send('user_message', { text });
+  ask(text);
   composerInput.value = '';
   autosizeComposer();
   updateCharCounter();
@@ -343,21 +352,18 @@ composerInput.addEventListener('keydown', (e) => {
 
 btnSend.addEventListener('click', trySend);
 
+for (const b of quick.querySelectorAll('[data-ask]')) {
+  b.addEventListener('click', () => ask(b.dataset.ask));
+}
+
 // ================================ Header buttons ================================
 
-btnPause.addEventListener('click', () => {
-  if (sessionState === 'ended') return;
-  window.screenview.send(sessionState === 'paused' ? 'resume' : 'pause');
+btnPause.addEventListener('click', () => { if (!ended) window.screenview.send('pause', { on: !paused }); });
+btnSuggest.addEventListener('click', () => {
+  window.screenview.send('suggestions', { on: btnSuggest.getAttribute('aria-pressed') !== 'true' });
 });
-
-btnCollapse.addEventListener('click', () => {
-  window.screenview.send('collapse');
-});
-
-pillView.addEventListener('click', () => {
-  window.screenview.send('expand');
-});
-
+btnCollapse.addEventListener('click', () => window.screenview.send('collapse'));
+pillView.addEventListener('click', () => window.screenview.send('expand'));
 btnEnd.addEventListener('click', () => {
   btnEnd.disabled = true;
   window.screenview.send('end');
@@ -365,64 +371,43 @@ btnEnd.addEventListener('click', () => {
 
 // ================================ IPC wiring ================================
 
-window.screenview.on('sidebar-message', (msg) => {
-  if (!msg || typeof msg.type !== 'string') return;
-  hideTyping();
+window.screenview.on('message', (msg) => {
   if (msg.type === 'chat') renderChatMessage(msg);
   else if (msg.type === 'suggestion') renderSuggestionMessage(msg);
   else if (msg.type === 'system') renderSystemMessage(msg);
+  else if (msg.type === 'user') renderUserMessage(msg.text, msg.ts);
 });
 
-window.screenview.on('claude-status', (data) => {
-  if (!data) return;
-  if (data.status === 'thinking') showTyping();
-  else hideTyping();
-});
-
-window.screenview.on('paused-state', (data) => {
-  if (!data) return;
-  sessionState = data.paused ? 'paused' : 'active';
-  applyStatusVisual();
-  updatePauseButtonIcon();
-});
+window.screenview.on('thinking', ({ on }) => { if (on) showTyping(); else hideTyping(); });
+window.screenview.on('link', (data) => { connected = data.connected; applyStatus(); });
+window.screenview.on('paused-state', (data) => { paused = data.paused; applyStatus(); });
+window.screenview.on('suggest-state', ({ on }) => applySuggestions(on));
+window.screenview.on('init-state', ({ suggestions }) => applySuggestions(suggestions));
 
 window.screenview.on('ended', () => {
-  sessionState = 'ended';
-  applyStatusVisual();
-  updatePauseButtonIcon();
+  ended = true;
+  applyStatus();
+  hideTyping();
   composerInput.disabled = true;
   composerInput.placeholder = 'Session ended';
   updateSendEnabled();
 });
 
 window.screenview.on('collapsed-state', (data) => {
-  collapsed = !!(data && data.collapsed);
+  collapsed = data.collapsed;
   panelView.classList.toggle('hidden', collapsed);
   pillView.classList.toggle('hidden', !collapsed);
   if (!collapsed) {
-    unreadCount = 0;
-    updatePillBadge();
     // Heights were 0 while hidden; re-pin to the newest message.
-    messageList.scrollTop = messageList.scrollHeight;
+    scrollToBottom();
     userScrolledUp = false;
-    newChip.classList.add('hidden');
   }
-});
-
-window.screenview.on('init-state', (data) => {
-  if (!data) return;
-  sessionState = data.paused ? 'paused' : 'active';
-  applyStatusVisual();
-  updatePauseButtonIcon();
-  collapsed = !!data.collapsed;
-  panelView.classList.toggle('hidden', collapsed);
-  pillView.classList.toggle('hidden', !collapsed);
 });
 
 // ================================ Init ================================
 
-applyStatusVisual();
-updatePauseButtonIcon();
+applyStatus();
+applySuggestions(true);
 autosizeComposer();
 updateCharCounter();
 updateSendEnabled();

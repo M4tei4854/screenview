@@ -1,3 +1,5 @@
+> **History.** This describes version 1 (July 2026). Version 2 replaced the scripts, the files in `session\` and the way Claude waits. See README.md.
+
 # DELIVERY — ScreenView v1.0 (Worker C, Phase 3)
 
 **Date:** 2026-07-12 · **Machine:** the target Windows 11 machine (2560×1440 @100% DPI, Node v24.15.0, npm 11.12.1, Windows PowerShell 5.1)

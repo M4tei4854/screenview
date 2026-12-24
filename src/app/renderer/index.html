@@ -16,6 +16,13 @@
         <span class="title">Claude · ScreenView</span>
         <span class="spacer"></span>
 
+        <button id="btn-suggest" class="icon-btn no-drag" aria-pressed="true">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 10.2C5 8.9 3.2 8 3.2 5.6a3.8 3.8 0 0 1 7.6 0C10.8 8 9 8.9 9 10.2Z"/>
+            <path d="M5.4 12.4h3.2"/>
+            <path id="suggest-slash" class="hidden" d="M1.8 1.8l10.4 10.4"/>
+          </svg>
+        </button>
         <button id="btn-pause" class="icon-btn no-drag" title="Pause" aria-label="Pause">
           <svg id="icon-pause" width="14" height="14" viewBox="0 0 14 14" fill="none">
             <rect x="3" y="2" width="3" height="10" rx="1" fill="currentColor"/>
@@ -37,7 +44,7 @@
         </button>
       </header>
 
-      <div id="paused-banner" class="paused-banner hidden">Paused — Claude can't see your screen</div>
+      <div id="banner" class="banner hidden" role="status"></div>
 
       <div id="message-list" class="message-list">
         <div id="messages-inner" class="messages-inner"></div>
@@ -51,6 +58,11 @@
       <button id="new-chip" class="new-chip hidden" type="button">↓ new</button>
 
       <div id="composer" class="composer">
+        <div id="quick" class="quick">
+          <button type="button" class="quick-btn no-drag" data-ask="Check the text on my screen for mistakes.">Check text</button>
+          <button type="button" class="quick-btn no-drag" data-ask="What would you improve on my screen? Most important thing first.">Improve this</button>
+          <button type="button" class="quick-btn no-drag" data-ask="Explain what I'm looking at, simply.">Explain</button>
+        </div>
         <div class="composer-row">
           <textarea id="composer-input" class="composer-input no-drag" placeholder="Message Claude…" rows="1" maxlength="2000"></textarea>
           <button id="btn-send" class="send-btn no-drag" title="Send" aria-label="Send">

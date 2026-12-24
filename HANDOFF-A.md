@@ -1,3 +1,5 @@
+> **History.** This describes version 1 (July 2026). Version 2 replaced the scripts, the files in `session\` and the way Claude waits. See README.md.
+
 # HANDOFF-A — Electron sidebar app (Worker A, Phase 1)
 
 **Scope built:** everything in BLUEPRINT §6 (component spec A) + §9 (visual design), in `src\app\`.

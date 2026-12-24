@@ -1,90 +1,23 @@
 <#
-    ScreenView uninstaller  (BLUEPRINT.md section 15)
+    Removes ScreenView from Claude Code. This project folder stays.
 
-        .\uninstall.ps1
+        powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 
-    Stops the app if it is running, removes the install root
-    (%USERPROFILE%\.claude\screenview -- app, scripts, session state,
-    all frames) and both skill directories. Idempotent: running it when
-    nothing is installed just reports that and exits 0.
-
-    PowerShell 5.1 only: no &&/||, no ?:, no ??, no ?. .
-
-    -Root / -SkillsDir exist only for dry-run testing against a scratch
-    directory; the real uninstall always uses the defaults.
+    -ClaudeDir is for tests.
 #>
-param(
-    [string]$Root = (Join-Path $env:USERPROFILE ".claude\screenview"),
-    [string]$SkillsDir = (Join-Path $env:USERPROFILE ".claude\skills")
-)
+param([string]$ClaudeDir = (Join-Path $env:USERPROFILE '.claude'))
 
 $ErrorActionPreference = 'Stop'
+$Root = Join-Path $ClaudeDir 'screenview'
+$App = Join-Path $Root 'app'
 
-function Info {
-    param([string]$Message)
-    Write-Output "[uninstall] $Message"
+if (Test-Path -LiteralPath (Join-Path $App 'bridge.js')) { & node (Join-Path $App 'bridge.js') --stop }
+Get-Process electron -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($App + '\', [StringComparison]::OrdinalIgnoreCase) } |
+    Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 500
+
+foreach ($path in $Root, (Join-Path $ClaudeDir 'agents\screenview.md'), (Join-Path $ClaudeDir 'skills\screenview-on'), (Join-Path $ClaudeDir 'skills\screenview-off')) {
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force; Write-Output "Removed $path" }
 }
-
-$statePath = Join-Path $Root "session\state.json"
-$skillOn = Join-Path $SkillsDir "screenview-on"
-$skillOff = Join-Path $SkillsDir "screenview-off"
-
-# --- 1. Stop the app if it is running -----------------------------------
-$stoppedPid = $null
-if (Test-Path -LiteralPath $statePath) {
-    $state = $null
-    try {
-        $raw = [System.IO.File]::ReadAllText($statePath, [System.Text.Encoding]::UTF8)
-        if (-not [string]::IsNullOrWhiteSpace($raw)) {
-            $state = ConvertFrom-Json -InputObject $raw
-        }
-    } catch {
-        $state = $null
-    }
-    if ($null -ne $state -and $state.active -and $null -ne $state.pid) {
-        $proc = Get-Process -Id $state.pid -ErrorAction SilentlyContinue
-        if ($null -ne $proc) {
-            Info "Stopping running ScreenView app (pid $($state.pid))..."
-            Stop-Process -Id $state.pid -ErrorAction SilentlyContinue
-            Start-Sleep -Milliseconds 500
-            $still = Get-Process -Id $state.pid -ErrorAction SilentlyContinue
-            if ($null -ne $still) {
-                Stop-Process -Id $state.pid -Force -ErrorAction SilentlyContinue
-                Start-Sleep -Milliseconds 300
-            }
-            $stoppedPid = $state.pid
-        }
-    }
-}
-
-# --- 2. Remove the install root (includes any frames on disk) -----------
-$removedRoot = $false
-if (Test-Path -LiteralPath $Root) {
-    Info "Removing $Root"
-    Remove-Item -LiteralPath $Root -Recurse -Force
-    $removedRoot = $true
-}
-
-# --- 3. Remove both skill directories ------------------------------------
-$removedSkills = 0
-foreach ($skillDir in @($skillOn, $skillOff)) {
-    if (Test-Path -LiteralPath $skillDir) {
-        Info "Removing $skillDir"
-        Remove-Item -LiteralPath $skillDir -Recurse -Force
-        $removedSkills = $removedSkills + 1
-    }
-}
-
-# --- 4. Summary -----------------------------------------------------------
-Write-Output ""
-if ($removedRoot -or $removedSkills -gt 0 -or $null -ne $stoppedPid) {
-    if ($null -ne $stoppedPid) {
-        Write-Output "ScreenView uninstalled (stopped running app pid $stoppedPid, removed install root and $removedSkills skill dir(s))."
-    } else {
-        Write-Output "ScreenView uninstalled (removed install root: $removedRoot, skill dirs removed: $removedSkills)."
-    }
-    Write-Output "No screenshots remain on disk. Restart your Claude Code session so the removed skills unregister."
-} else {
-    Write-Output "ScreenView was not installed -- nothing to remove."
-}
-exit 0
+Write-Output 'ScreenView is removed.'

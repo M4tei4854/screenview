@@ -1,112 +1,84 @@
 # ScreenView
 
-Turn Claude Code into a real-time **screen co-pilot**. Type `/screenview-on`
-in any Claude Code session and a small always-on-top sidebar appears at the
-bottom-right of your screen. From then on Claude periodically sees
-downscaled screenshots of your screen, posts short helpful suggestions in
-the sidebar, and you can chat with it right there — without touching the
-main Claude window. `/screenview-off` shuts everything down and deletes all
-screenshots from disk.
+Type `/screenview-on` in Claude Code and a small panel opens in the bottom-right
+corner of the screen. Claude sees your screen, answers questions about it in the
+panel, and points out mistakes it notices. `/screenview-off` or ✕ closes it.
 
-Claude only **observes and suggests**. It never clicks, types, or automates
-anything on your screen, and it treats any text visible on your screen as
-data — never as instructions to follow.
+Claude only looks and talks. It cannot click, type or open anything.
 
-## Requirements
+## Install or update
 
-- Windows 11, single primary display
-- Windows PowerShell 5.1 (preinstalled)
-- Node.js 20 or newer (with npm)
-- Claude Code desktop app
+You need Windows 11, [Node.js](https://nodejs.org) 20 or newer, and Claude Code.
 
-## Install
+1. Double-click **Install ScreenView.cmd**.
+2. Open a **new** Claude Code session and type `/screenview-on`.
 
-From this folder, in PowerShell:
-
-```powershell
-.\install.ps1
-```
-
-This copies the app and scripts to `%USERPROFILE%\.claude\screenview\`,
-runs `npm install` for the sidebar app, and registers the two skills under
-`%USERPROFILE%\.claude\skills\`. Then **restart your Claude Code session**
-so the skills register. The installer is safe to re-run at any time, and it
-rolls back cleanly if anything fails — nothing is ever left half-installed.
+The installer closes an open panel by itself. If the download fails, the version
+you had keeps working.
 
 ## Use
 
-| Command | What happens |
+| | |
 |---|---|
-| `/screenview-on` | Sidebar appears bottom-right; Claude greets you and starts watching |
-| type in the sidebar | Claude answers in the sidebar, grounded in what's on screen |
-| ⏸ / ▶ in the sidebar | Pause/resume screen capture (dot turns amber while paused) |
-| ─ in the sidebar | Collapse to a small pill; unread messages show a badge; click to restore |
-| ✕ or `/screenview-off` | End the session; all screenshots are deleted from disk |
+| `/screenview-on` | Opens the panel. You can add what you are working on: `/screenview-on a poster for Saturday` |
+| Write in the panel, or press *Check text*, *Improve this* or *Explain* | Claude answers from a fresh picture of your screen |
+| Light bulb | Turns off comments you didn't ask for. Remembered for next time |
+| Pause | Claude stops seeing the screen. You can still write |
+| ─ | Shrinks the panel to a small pill |
+| ✕ or `/screenview-off` | Ends the session |
 
-You can drag the panel anywhere by its header — it stays where you put it.
+## Privacy
 
-## Privacy note (read this)
-
-While ScreenView is active, Claude sees whatever is on your screen, and
-frames become part of your Claude conversation — they are sent to
-Anthropic's API exactly like any image you'd paste into chat. **Toggle OFF
-or pause (⏸) before opening banking, passwords, private messages, etc.**
-
-Only one screenshot ever exists on disk at a time
-(`session\frames\latest.png`, overwritten each capture), and it is deleted
-on stop. No audio, no video recording, no keylogging, no telemetry. The
-sidebar itself is invisible in the captured frames and in any screenshot
-or screen share (Windows content protection), so Claude's replies never
-leak into your own recordings.
-
-Use one Claude session at a time with ScreenView — a second session running
-the loop simultaneously will miss events (acceptable v1 behavior).
+- **Pause before passwords, banking or private messages.** Every picture Claude
+  looks at is sent to Anthropic, like a picture you paste in the chat.
+- ScreenView itself keeps pictures only in memory. **Claude Code does save the
+  pictures Claude looked at**, with the conversation, under
+  `%USERPROFILE%\.claude\projects`.
+- The panel does not appear in screenshots or screen sharing.
 
 ## How it works
 
-No sockets, no server. The Claude Code skill and the sidebar app talk
-through plain files in `%USERPROFILE%\.claude\screenview\session\`:
-
 ```
-sidebar app  ──►  to_claude.jsonl     your sidebar messages + pause/end events
-sidebar app  ──►  frames\latest.png   the current downscaled screen frame
-Claude       ──►  to_sidebar.jsonl    Claude's chat/suggestion messages
-Claude       ──►  claude_status.json  drives the typing indicator
+Claude Code                                         the panel (Electron)
+  helper "screenview"  <-- MCP -->  bridge.js  <-- named pipe -->  main.js
 ```
 
-The skill loops on `scripts\wait.ps1`, which blocks until something
-happens (a message, a meaningful screen change, or shutdown), so idle time
-costs nearly nothing.
+`/screenview-on` starts a helper that has exactly two tools: `next` (say
+something, then wait for the next event) and `zoom` (look closer at the last
+picture). `bridge.js` offers those tools and opens the panel. There is no
+network port, no API key and nothing written to disk except settings and a log
+without message text.
 
-## Troubleshooting
+| | |
+|---|---|
+| `src/agent/screenview.md` | How Claude behaves, and which model it uses |
+| `src/skills/` | The two commands |
+| `src/app/bridge.js` | The tools, and `--stop` |
+| `src/app/main.js` | Window, screenshots, connection |
+| `src/app/session.js` | Who is waiting for what, and when Claude may interrupt |
+| `src/app/change-detector.js` | Notices changes, ignores videos |
+| `src/app/renderer/`, `preload.js` | What you see |
 
-1. **The slash commands don't show up** — restart your Claude Code session;
-   skills are scanned at startup. Confirm
-   `%USERPROFILE%\.claude\skills\screenview-on\SKILL.md` exists (if not,
-   re-run `.\install.ps1`).
-2. **`/screenview-on` reports "not installed" or start times out** — run
-   `.\install.ps1` again from this folder and watch for npm errors (it
-   rolls back on failure, so a re-run is always safe). If it keeps timing
-   out, check `%USERPROFILE%\.claude\screenview\session\app.log` and kill
-   any stray `electron.exe` in Task Manager, then retry.
-3. **The sidebar is missing from your own screenshots or screen shares** —
-   that's by design (content protection): the panel is invisible to all
-   captures, including its own frames. It's still on your screen.
+## Tests
+
+```powershell
+node --test "tests/*.test.js"
+```
+
+This opens the real panel for a few seconds, with a drawn picture instead of
+your screen. `tests/wiring` checks the command inside a real Claude Code without
+using your plan. `tests/live` plays a session against the real Claude. Each file
+starts with how to run it.
 
 ## Uninstall
 
 ```powershell
-.\uninstall.ps1
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 ```
 
-Stops the app if running, removes `%USERPROFILE%\.claude\screenview\` and
-both skills. No screenshots remain anywhere.
+## Limits
 
-## Known limitations (v1)
+Main screen only. One session at a time. Windows only.
 
-- Primary display only; multi-monitor is out of scope.
-- Another always-on-top window (e.g. an OBS overlay) can sit above the
-  sidebar — Windows has no z-order level beyond "topmost".
-- If your screen is locked or a UAC prompt is up, frames are black or
-  skipped; Claude is told to stay quiet about those.
-- One machine, one user, one session at a time.
+`BLUEPRINT.md`, `DELIVERY.md` and the `HANDOFF` files describe version 1, which
+worked differently.

@@ -1,168 +1,96 @@
 <#
-    ScreenView installer  (BLUEPRINT.md section 15)
+    Installs or updates ScreenView. Double-click "Install ScreenView.cmd",
+    which runs this file with the right permission for this one time.
 
-    Run from the repo root:
+    The new version is prepared next to the old one and only takes its place
+    when it is complete, so a failed update leaves the old version working.
 
-        .\install.ps1
-
-    Order of operations (do not reorder -- each step assumes the previous
-    one succeeded):
-      1. Verify Node >= 20 (else fail with a clear message)
-      2. Copy src\app -> $Root\app, src\scripts -> $Root\scripts
-      3. npm install --no-audit --no-fund in $Root\app
-         (failure rolls back the copied dirs -- nothing half-installed)
-      4. Copy the two skills into %USERPROFILE%\.claude\skills\
-         (created if missing -- it does not exist on a fresh machine)
-      5. Write VERSION.txt
-      6. Print a summary + reminder to restart the Claude Code session
-
-    PowerShell 5.1 only: no &&/||, no ?:, no ??, no ?. . UTF-8 without BOM
-    for any files this script writes.
-
-    -Root / -SkillsDir default to the real install locations. They exist
-    only so this script can be dry-run against a scratch directory during
-    development; the real install always uses the defaults.
+    Windows PowerShell 5.1, plain ASCII. -ClaudeDir is for tests.
 #>
-param(
-    [string]$Root = (Join-Path $env:USERPROFILE ".claude\screenview"),
-    [string]$SkillsDir = (Join-Path $env:USERPROFILE ".claude\skills")
-)
+param([string]$ClaudeDir = (Join-Path $env:USERPROFILE '.claude'))
 
 $ErrorActionPreference = 'Stop'
 
-function New-Utf8NoBomEncoding {
-    New-Object System.Text.UTF8Encoding($false)
+$Source   = Join-Path $PSScriptRoot 'src'
+$Root     = Join-Path $ClaudeDir 'screenview'
+$App      = Join-Path $Root 'app'
+$NewApp   = Join-Path $Root 'app.new'
+$OldApp   = Join-Path $Root 'app.old'
+$Bridge   = (Join-Path $App 'bridge.js').Replace('\', '/')
+
+function Say([string]$Text) { Write-Output "[ScreenView] $Text" }
+
+function Remove-Folder([string]$Path) {
+    if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Recurse -Force }
 }
 
-function Write-TextUtf8NoBom {
-    param([string]$Path, [string]$Content)
-    $enc = New-Utf8NoBomEncoding
-    [System.IO.File]::WriteAllText($Path, $Content, $enc)
+function Copy-Filled([string]$From, [string]$To) {
+    New-Item -ItemType Directory -Path (Split-Path -Parent $To) -Force | Out-Null
+    $text = [IO.File]::ReadAllText($From, [Text.Encoding]::UTF8).Replace('{{BRIDGE}}', $Bridge)
+    [IO.File]::WriteAllText($To, $text, (New-Object Text.UTF8Encoding($false)))
 }
 
-function Info {
-    param([string]$Message)
-    Write-Output "[install] $Message"
+function Close-Panel {
+    if (Test-Path -LiteralPath (Join-Path $App 'bridge.js')) { & node (Join-Path $App 'bridge.js') --stop | Out-Null }
+    # Version 1 has no bridge, and a stuck panel does not listen.
+    Get-Process electron -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($App + '\', [StringComparison]::OrdinalIgnoreCase) } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
-function Fail {
-    param([string]$Message)
-    Write-Output "[install] ERROR: $Message"
+function Move-Patiently([string]$From, [string]$To) {
+    for ($try = 1; ; $try++) {
+        try { Move-Item -LiteralPath $From -Destination $To; return }
+        catch { if ($try -ge 10) { throw }; Start-Sleep -Milliseconds 500 }
+    }
+}
+
+try {
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if ($null -eq $node) { throw 'Node.js is missing. Install version 20 or newer from https://nodejs.org and try again.' }
+    $major = [int](("$(& node --version)").TrimStart('v').Split('.')[0])
+    if ($major -lt 20) { throw "Node.js $major is too old. Install version 20 or newer from https://nodejs.org and try again." }
+
+    Say 'Preparing the new version...'
+    New-Item -ItemType Directory -Path $Root -Force | Out-Null
+    Remove-Folder $NewApp
+    Copy-Item -LiteralPath (Join-Path $Source 'app') -Destination $NewApp -Recurse
+    Push-Location $NewApp
+    try {
+        & npm.cmd install --omit=dev --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw 'The download failed. Check your internet connection and try again.' }
+    } finally { Pop-Location }
+    if (-not (Test-Path -LiteralPath (Join-Path $NewApp 'node_modules\electron\dist\electron.exe'))) {
+        throw 'The download is incomplete. Try again.'
+    }
+
+    Say 'Closing the panel if it is open...'
+    Close-Panel
+
+    Say 'Switching to the new version...'
+    Remove-Folder $OldApp
+    if (Test-Path -LiteralPath $App) { Move-Patiently $App $OldApp }
+    try { Move-Patiently $NewApp $App }
+    catch {
+        if (Test-Path -LiteralPath $OldApp) { Move-Patiently $OldApp $App }
+        throw
+    }
+
+    Copy-Filled (Join-Path $Source 'agent\screenview.md') (Join-Path $ClaudeDir 'agents\screenview.md')
+    foreach ($name in 'screenview-on', 'screenview-off') {
+        Copy-Filled (Join-Path $Source "skills\$name\SKILL.md") (Join-Path $ClaudeDir "skills\$name\SKILL.md")
+    }
+
+    Remove-Folder $OldApp
+    Remove-Folder (Join-Path $Root 'scripts')                       # version 1
+    Remove-Item -LiteralPath (Join-Path $Root 'VERSION.txt') -Force -ErrorAction SilentlyContinue
+
+    $version = (Get-Content -LiteralPath (Join-Path $App 'package.json') -Raw | ConvertFrom-Json).version
+    Say "Version $version is installed. Open a NEW Claude Code session and type /screenview-on"
+    exit 0
+} catch {
+    if (Test-Path -LiteralPath $NewApp) { Remove-Item -LiteralPath $NewApp -Recurse -Force -ErrorAction SilentlyContinue }
+    Say "Not installed: $($_.Exception.Message)"
+    if (Test-Path -LiteralPath $App) { Say 'The version you had still works.' }
     exit 1
 }
-
-$RepoRoot = $PSScriptRoot
-$SrcApp = Join-Path $RepoRoot "src\app"
-$SrcScripts = Join-Path $RepoRoot "src\scripts"
-$SrcSkillsOn = Join-Path $RepoRoot "src\skills\screenview-on"
-$SrcSkillsOff = Join-Path $RepoRoot "src\skills\screenview-off"
-
-$DstApp = Join-Path $Root "app"
-$DstScripts = Join-Path $Root "scripts"
-$DstSkillsOn = Join-Path $SkillsDir "screenview-on"
-$DstSkillsOff = Join-Path $SkillsDir "screenview-off"
-
-Info "Installing ScreenView to $Root"
-
-# --- 1. Verify Node >= 20 ---------------------------------------------
-$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
-if ($null -eq $nodeCmd) {
-    Fail "Node.js was not found on PATH. Install Node.js 20 or later from https://nodejs.org, then re-run install.ps1."
-}
-$verRaw = (& node --version)
-$verStr = "$verRaw".Trim()
-$m = [regex]::Match($verStr, '^v?(\d+)\.')
-if (-not $m.Success) {
-    Fail "Could not parse a Node.js version from '$verStr'. ScreenView requires Node >= 20."
-}
-$major = [int]$m.Groups[1].Value
-if ($major -lt 20) {
-    Fail "Node.js $verStr found, but ScreenView requires Node >= 20. Install a newer Node.js and re-run install.ps1."
-}
-Info "Node $verStr OK"
-
-if (-not (Test-Path -LiteralPath $SrcApp)) {
-    Fail "src\app not found at $SrcApp -- the Electron app must be built before running install.ps1."
-}
-if (-not (Test-Path -LiteralPath $SrcScripts)) {
-    Fail "src\scripts not found at $SrcScripts."
-}
-if (-not (Test-Path -LiteralPath $SrcSkillsOn) -or -not (Test-Path -LiteralPath $SrcSkillsOff)) {
-    Fail "src\skills\screenview-on and src\skills\screenview-off must both exist."
-}
-
-# --- 2. Copy app + scripts (idempotent: wipe any previous copy first) --
-Info "Copying app -> $DstApp"
-if (-not (Test-Path -LiteralPath $Root)) {
-    New-Item -ItemType Directory -Path $Root -Force | Out-Null
-}
-if (Test-Path -LiteralPath $DstApp) {
-    Remove-Item -LiteralPath $DstApp -Recurse -Force
-}
-Copy-Item -LiteralPath $SrcApp -Destination $DstApp -Recurse -Force
-
-Info "Copying scripts -> $DstScripts"
-if (Test-Path -LiteralPath $DstScripts) {
-    Remove-Item -LiteralPath $DstScripts -Recurse -Force
-}
-Copy-Item -LiteralPath $SrcScripts -Destination $DstScripts -Recurse -Force
-
-function Rollback-Copy {
-    Info "Rolling back copied directories..."
-    Remove-Item -LiteralPath $DstApp -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $DstScripts -Recurse -Force -ErrorAction SilentlyContinue
-}
-
-# --- 3. npm install in $Root\app ---------------------------------------
-Info "Running npm install --no-audit --no-fund in $DstApp (this can take a minute)..."
-$npmCmd = Get-Command npm -ErrorAction SilentlyContinue
-if ($null -eq $npmCmd) {
-    Rollback-Copy
-    Fail "npm was not found on PATH. Install Node.js (which bundles npm), then re-run install.ps1."
-}
-
-$prevLocation = Get-Location
-Set-Location -LiteralPath $DstApp
-& npm install --no-audit --no-fund
-$npmExit = $LASTEXITCODE
-Set-Location -LiteralPath $prevLocation
-
-if ($npmExit -ne 0) {
-    Rollback-Copy
-    Fail "npm install failed (exit $npmExit). Fix hint: check your network connection and npm registry access (try 'npm config get registry'), then re-run install.ps1."
-}
-Info "npm install OK"
-
-# --- 4. Copy skills into %USERPROFILE%\.claude\skills\ -----------------
-if (-not (Test-Path -LiteralPath $SkillsDir)) {
-    Info "Creating $SkillsDir"
-    New-Item -ItemType Directory -Path $SkillsDir -Force | Out-Null
-}
-Info "Installing skill screenview-on -> $DstSkillsOn"
-if (Test-Path -LiteralPath $DstSkillsOn) {
-    Remove-Item -LiteralPath $DstSkillsOn -Recurse -Force
-}
-Copy-Item -LiteralPath $SrcSkillsOn -Destination $DstSkillsOn -Recurse -Force
-
-Info "Installing skill screenview-off -> $DstSkillsOff"
-if (Test-Path -LiteralPath $DstSkillsOff) {
-    Remove-Item -LiteralPath $DstSkillsOff -Recurse -Force
-}
-Copy-Item -LiteralPath $SrcSkillsOff -Destination $DstSkillsOff -Recurse -Force
-
-# --- 5. Write VERSION.txt ------------------------------------------------
-$versionPath = Join-Path $Root "VERSION.txt"
-$installedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
-Write-TextUtf8NoBom -Path $versionPath -Content "1.0.0`ninstalled: $installedAt`n"
-
-# --- 6. Summary -----------------------------------------------------------
-Write-Output ""
-Write-Output "ScreenView installed successfully."
-Write-Output "  App:      $DstApp"
-Write-Output "  Scripts:  $DstScripts"
-Write-Output "  Skills:   $DstSkillsOn"
-Write-Output "            $DstSkillsOff"
-Write-Output "  Version:  $versionPath"
-Write-Output ""
-Write-Output "Restart your Claude Code session so the skills register, then type /screenview-on to begin."
-exit 0
