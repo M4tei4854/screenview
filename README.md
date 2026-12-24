@@ -10,8 +10,10 @@ Claude only looks and talks. It cannot click, type or open anything.
 
 You need Windows 11, [Node.js](https://nodejs.org) 20 or newer, and Claude Code.
 
-1. Double-click **Install ScreenView.cmd**.
-2. Open a **new** Claude Code session and type `/screenview-on`.
+1. On GitHub, click **Code**, then **Download ZIP**, and extract it.
+2. Double-click **Install ScreenView.cmd**. The first time it downloads about
+   150 MB. Windows may warn you, because the file is not signed.
+3. Open a **new** Claude Code session and type `/screenview-on`.
 
 The installer closes an open panel by itself. If the download fails, the version
 you had keeps working.
@@ -62,6 +64,8 @@ without message text.
 ## Tests
 
 ```powershell
+npm install --prefix src/app
+node src/app/node_modules/electron/install.js
 node --test "tests/*.test.js"
 ```
 

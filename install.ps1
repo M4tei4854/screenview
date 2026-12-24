@@ -51,13 +51,16 @@ try {
     $major = [int](("$(& node --version)").TrimStart('v').Split('.')[0])
     if ($major -lt 20) { throw "Node.js $major is too old. Install version 20 or newer from https://nodejs.org and try again." }
 
-    Say 'Preparing the new version...'
+    Say 'Preparing the new version. The first time, this can take a few minutes...'
     New-Item -ItemType Directory -Path $Root -Force | Out-Null
     Remove-Folder $NewApp
     Copy-Item -LiteralPath (Join-Path $Source 'app') -Destination $NewApp -Recurse
     Push-Location $NewApp
     try {
         & npm.cmd install --omit=dev --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw 'The download failed. Check your internet connection and try again.' }
+        # Electron's program files are a separate download (about 150 MB the first time).
+        & node node_modules\electron\install.js
         if ($LASTEXITCODE -ne 0) { throw 'The download failed. Check your internet connection and try again.' }
     } finally { Pop-Location }
     if (-not (Test-Path -LiteralPath (Join-Path $NewApp 'node_modules\electron\dist\electron.exe'))) {
